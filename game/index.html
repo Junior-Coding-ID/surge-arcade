@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SURGE — a 9-wave arcade game: hold to charge, release to blast while frozen. 6 enemy types, chain combos ×2/×3/×4.">
+<link rel="icon" href="data:,">
+<title>SURGE — 9 Waves, 6 Enemy Types, Chain ×2/×3/×4: Hold to Charge, Release to Blast</title>
+<style>
+  /* SURGE: one-screen arcade HUD. Bone-white text on dark ink: contrast > 7:1. */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #070B14; overflow: hidden; }
+  body { font-family: "Arial Black", "Segoe UI", Arial, sans-serif; color: #F5EFE0; }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; }
+  #game { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; display: block; background: #0C1220; }
+  .hud { position: absolute; z-index: 5; pointer-events: none; text-shadow: 0 2px 0 #000, 0 0 12px rgba(0,0,0,.9); }
+  #hud-score { left: 0; top: 10px; width: 1280px; text-align: center; }
+  #hud-score .label { font-size: 15px; letter-spacing: 6px; color: #FFB347; }
+  #hud-score .value { font-size: 52px; line-height: 1.05; color: #F5EFE0; }
+  #hud-lives { left: 24px; top: 14px; font-size: 34px; letter-spacing: 4px; color: #FF5A3C; }
+  #hud-lives .label { display: block; font-size: 13px; letter-spacing: 4px; color: #F5EFE0; }
+  #hud-wave { right: 24px; top: 14px; text-align: right; }
+  #hud-wave .value { font-size: 30px; color: #F5EFE0; }
+  #hud-wave .pattern { font-size: 17px; letter-spacing: 3px; color: #FFB347; }
+  #hud-chain { left: 24px; top: 96px; font-size: 30px; color: #FFB347; display: none; }
+  #hud-title { left: 24px; bottom: 46px; }
+  #hud-title .name { font-size: 22px; letter-spacing: 6px; color: #FFB347; }
+  #hud-title .spec { font-size: 12px; letter-spacing: 2px; color: #9FB3C8; margin-top: 2px; }
+  #hud-charge { left: 50%; bottom: 26px; transform: translateX(-50%); width: 460px; text-align: center; }
+  #hud-charge .label { font-size: 15px; letter-spacing: 5px; color: #F5EFE0; }
+  #hud-charge .bar { margin-top: 6px; height: 20px; border: 3px solid #F5EFE0; background: #101828; }
+  #hud-charge .fill { height: 100%; width: 0%; background: #FFB347; }
+  #hud-charge .pct { font-size: 26px; margin-top: 4px; color: #FFB347; }
+  #hud-hint { left: 0; bottom: 12px; width: 1280px; text-align: center; font-size: 14px; letter-spacing: 2px; color: #9FB3C8; }
+  #banner { left: 0; top: 170px; width: 1280px; text-align: center; display: none; }
+  #banner .wave { font-size: 64px; letter-spacing: 8px; color: #F5EFE0; }
+  #banner .name { font-size: 30px; letter-spacing: 10px; color: #FFB347; margin-top: 6px; }
+  #banner .desc { font-size: 18px; letter-spacing: 2px; color: #9FB3C8; margin-top: 10px; }
+  .overlay { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; background: rgba(7, 11, 20, 0.72); }
+  .overlay h1 { font-size: 110px; letter-spacing: 18px; color: #FFB347; line-height: 1; text-wrap: balance; }
+  .overlay h2 { font-size: 22px; letter-spacing: 4px; color: #F5EFE0; margin-top: 14px; font-weight: normal; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+  .overlay .rule { font-size: 26px; color: #F5EFE0; margin-top: 26px; letter-spacing: 2px; }
+  .overlay .rule b { color: #FF5A3C; }
+  .overlay .go { font-size: 20px; color: #9FB3C8; margin-top: 30px; letter-spacing: 3px; }
+  .overlay .spec { font-size: 15px; color: #7C8DA6; margin-top: 46px; letter-spacing: 2px; }
+  #title-screen .keys { font-size: 18px; color: #F5EFE0; margin-top: 18px; letter-spacing: 2px; }
+  #gameover-screen { display: none; }
+  #gameover-screen h1 { color: #FF5A3C; font-size: 84px; }
+  #gameover-screen .final-label { font-size: 18px; letter-spacing: 6px; color: #FFB347; margin-top: 22px; }
+  #gameover-screen .final-score { font-size: 96px; color: #F5EFE0; line-height: 1.05; }
+  #gameover-screen .best-chain { font-size: 34px; color: #FFB347; margin-top: 10px; }
+  #gameover-screen .cause { font-size: 22px; color: #FF6B35; margin-top: 14px; letter-spacing: 2px; }
+  #gameover-screen .stats { font-size: 18px; color: #9FB3C8; margin-top: 16px; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div class="hud" id="hud-score"><div class="label">SCORE</div><div class="value" id="score-value">0</div></div>
+  <div class="hud" id="hud-lives"><span class="label">LIVES</span><span id="lives-value">&#10084;&#10084;&#10084;</span></div>
+  <div class="hud" id="hud-wave"><div class="value" id="wave-value">WAVE 01</div><div class="pattern" id="wave-pattern">DRIFTERS</div></div>
+  <div class="hud" id="hud-chain">CHAIN &times;<span id="chain-value">2</span></div>
+  <div class="hud" id="hud-title"><div class="name">SURGE</div><div class="spec">9 WAVES &middot; 6 ENEMY TYPES &middot; CHAIN &times;4</div></div>
+  <div class="hud" id="hud-charge">
+    <div class="label">HOLD TO CHARGE &mdash; RELEASE TO BLAST</div>
+    <div class="bar"><div class="fill" id="charge-fill"></div></div>
+    <div class="pct" id="charge-pct">CHARGE 0%</div>
+  </div>
+  <div class="hud" id="hud-hint">SPACE / HOLD CLICK = CHARGE &nbsp;&middot;&nbsp; RELEASE = BLAST &nbsp;&middot;&nbsp; WASD / ARROWS = NUDGE &nbsp;&middot;&nbsp; R = RESTART &nbsp;&middot;&nbsp; M = MUTE</div>
+  <div class="hud" id="banner"><div class="wave" id="banner-wave">WAVE 01</div><div class="name" id="banner-name">DRIFTERS</div><div class="desc" id="banner-desc"></div></div>
+
+  <div class="overlay" id="title-screen">
+    <h1>SURGE</h1>
+    <h2 id="spec-title">9 WAVES &middot; 6 ENEMY TYPES &middot; CHAIN &times;2/&times;3/&times;4 &mdash; HOLD TO CHARGE, RELEASE TO BLAST WHILE FROZEN</h2>
+    <div class="rule">Your ship is <b>FROZEN</b> while charging. Enemies keep coming.<br>Blast value = enemy &times; charge%. Kill 3+ in one blast = <b>CHAIN &times;2 / &times;3 / &times;4</b>.</div>
+    <div class="keys">SPACE or HOLD CLICK to charge &nbsp;&middot;&nbsp; WASD / ARROWS to nudge &nbsp;&middot;&nbsp; R to restart</div>
+    <div class="go">CLICK OR PRESS SPACE TO START</div>
+    <div class="spec" id="spec-line">SURGE &middot; 9 WAVES &middot; 6 ENEMY TYPES &middot; SPLITTERS + SNIPERS &middot; FROZEN-CHARGE BLAST SYSTEM</div>
+  </div>
+
+  <div class="overlay" id="gameover-screen">
+    <h1>GAME OVER</h1>
+    <div class="final-label">FINAL SCORE</div>
+    <div class="final-score" id="final-score">0</div>
+    <div class="best-chain" id="best-chain">BEST CHAIN &times;1</div>
+    <div class="cause" id="death-cause"></div>
+    <div class="stats" id="final-stats"></div>
+    <div class="go">PRESS R TO RESTART</div>
+  </div>
+</div>
+
+<script src="src/rng.js"></script>
+<script src="src/input.js"></script>
+<script src="src/charge.js"></script>
+<script src="src/patterns.js"></script>
+<script src="src/scoring.js"></script>
+<script src="src/render.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
